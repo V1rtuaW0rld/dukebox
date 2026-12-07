@@ -2279,9 +2279,44 @@ body::before {
 
 
 
-    /* Réduction du slider volume sur mobile */
+    /* Centrage exact de Pause/Play + slider volume qui occupe tout l'espace dispo */
+    .playlist-actions-container > div:last-child {
+        display: grid !important;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .playlist-actions-container .volume-controls {
+        position: static !important;
+        transform: none !important;
+        width: 100%;
+        min-width: 0;
+        gap: 5px !important;
+    }
+
     #plVolumeSlider {
-        width: 60px !important;
+        flex: 1 1 auto;
+        width: 100% !important;
+        min-width: 44px;
+        max-width: 95px;
+    }
+
+    .playlist-actions-container .player-controls {
+        gap: 0px !important;
+        justify-self: center;
+    }
+
+    .playlist-actions-container .playlist-actions {
+        position: static !important;
+        transform: none !important;
+        justify-self: end;
+        gap: 5px !important;
+    }
+
+    .playlist-actions-container .playlist-actions button img {
+        width: 18px;
     }
 }
 
