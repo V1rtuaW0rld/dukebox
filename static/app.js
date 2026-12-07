@@ -2526,6 +2526,9 @@ function renderLibraryUI(playlists, force = false) {
                     <button onclick="createNewPlaylist(event)" title="Nouvelle Playlist" class="header-btn-pill">
                         <img src="/static/icons/createplaylist.png" alt="Créer Playlist" class="btn-icon-large">
                     </button>
+                    <button onclick="exportPlaylistsJson()" title="Exporter mes playlists (JSON)" class="header-btn-pill" style="font-size:1.1rem; color:#fff;">📤</button>
+                    <button onclick="triggerImportPlaylistsJson()" title="Importer des playlists (JSON)" class="header-btn-pill" style="font-size:1.1rem; color:#fff;">📥</button>
+                    <input type="file" id="importPlaylistsFile" accept=".json,application/json" style="display:none;" onchange="handleImportPlaylistsFile(event)">
                 </div>
                 <div style="display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; overflow-x: auto; max-width: 100%;">
                     <button type="button" onclick="setLibrarySort('alpha')" style="${sortBtnStyle('alpha')}">${alphaLabel}</button>
@@ -2552,6 +2555,57 @@ async function toggleSharePlaylist(playlistId, isShared) {
         }
     } catch (e) {
         console.error('Erreur partage playlist:', e);
+    }
+}
+
+async function exportPlaylistsJson() {
+    try {
+        const res = await fetch('/api/playlists/export');
+        const data = await res.json();
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'dukebox_playlists.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        console.error('Erreur export playlists:', e);
+        alert("Erreur lors de l'export des playlists.");
+    }
+}
+
+function triggerImportPlaylistsJson() {
+    const inp = document.getElementById('importPlaylistsFile');
+    if (inp) {
+        inp.value = '';
+        inp.click();
+    }
+}
+
+async function handleImportPlaylistsFile(event) {
+    const file = event.target && event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const payload = JSON.parse(text);
+        const res = await fetch('/api/playlists/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            alert(data.detail || "Erreur lors de l'import.");
+            return;
+        }
+        alert(`Import terminé : ${data.playlists_imported} playlist(s) importée(s)\n${data.tracks_matched} titre(s) associé(s), ${data.tracks_missing} manquant(s).`);
+        if (typeof showLibrary === 'function') showLibrary();
+    } catch (e) {
+        console.error('Erreur import playlists:', e);
+        alert("Fichier JSON invalide ou erreur réseau.");
     }
 }
 

@@ -1876,6 +1876,165 @@ def rename_saved_playlist(data: dict):
         conn.close()
 
 
+def _to_relative_music_path(full_path: str) -> str:
+    """Convertit un chemin piste absolu (Windows UNC ou Linux /music) en chemin relatif normalisé '/'."""
+    p = (full_path or "").replace("\\", "/").strip()
+    music_base = (MUSIC_FOLDER or "").replace("\\", "/").rstrip("/") + "/"
+    candidates = [music_base, "//192.168.0.3/music/", "/music/"]
+    p_low = p.lower()
+    for prefix in candidates:
+        if prefix and prefix != "/" and p_low.startswith(prefix.lower()):
+            return p[len(prefix):].lstrip("/")
+    return p.lstrip("/")
+
+
+@app.get("/api/playlists/export")
+def export_saved_playlists(playlist_id: int = None):
+    """Exporte les playlists au format JSON portable (rel_path + hash)."""
+    uid = get_current_user_id()
+    conn = get_db_conn(readonly=True, attach_local_queue=False)
+    try:
+        c = conn.cursor()
+        if playlist_id is not None:
+            c.execute(
+                """SELECT id, name, created_at, COALESCE(play_count, 0), COALESCE(is_shared, 0)
+                   FROM saved_playlists_info
+                   WHERE id = ? AND (owner_id = ? OR COALESCE(is_shared, 0) = 1)""",
+                (playlist_id, uid),
+            )
+        else:
+            c.execute(
+                """SELECT id, name, created_at, COALESCE(play_count, 0), COALESCE(is_shared, 0)
+                   FROM saved_playlists_info
+                   WHERE owner_id = ?
+                   ORDER BY id ASC""",
+                (uid,),
+            )
+        pl_rows = c.fetchall()
+
+        exported = []
+        for pid, name, created_at, play_count, is_shared in pl_rows:
+            t_rows = c.execute(
+                """SELECT t.path, COALESCE(t.hash, ''), COALESCE(t.title, ''), COALESCE(t.artist, ''), COALESCE(t.album, '')
+                   FROM saved_playlists_content spc
+                   JOIN tracks t ON t.id = spc.track_id
+                   WHERE spc.playlist_id = ?
+                   ORDER BY spc.position ASC""",
+                (pid,),
+            ).fetchall()
+            exported.append({
+                "name": name,
+                "created_at": created_at,
+                "play_count": int(play_count or 0),
+                "is_shared": bool(is_shared),
+                "tracks": [
+                    {
+                        "rel_path": _to_relative_music_path(r[0]),
+                        "hash": r[1],
+                        "title": r[2],
+                        "artist": r[3],
+                        "album": r[4],
+                    }
+                    for r in t_rows
+                ],
+            })
+
+        return {"version": 1, "playlists": exported}
+    finally:
+        conn.close()
+
+
+@app.post("/api/playlists/import")
+def import_saved_playlists(data: dict):
+    """Importe des playlists au format JSON portable en résolvant rel_path puis hash."""
+    uid = get_current_user_id()
+    playlists = data.get("playlists")
+    if not isinstance(playlists, list):
+        raise HTTPException(status_code=400, detail="Format invalide : 'playlists' attendu")
+    mode = data.get("mode", "overwrite")  # "overwrite" | "skip"
+    force_shared = data.get("is_shared")
+
+    conn = get_db_conn(readonly=False, attach_local_queue=False)
+    try:
+        c = conn.cursor()
+        by_rel = {}
+        by_hash = {}
+        for tid, path, h in c.execute("SELECT id, path, hash FROM tracks"):
+            rel = _to_relative_music_path(path).casefold()
+            if rel and rel not in by_rel:
+                by_rel[rel] = tid
+            if h and h not in by_hash:
+                by_hash[h] = tid
+
+        imported_count = 0
+        skipped_count = 0
+        matched_tracks = 0
+        missing_tracks = 0
+        missing_samples = []
+
+        for pl in playlists:
+            name = (pl.get("name") or "").strip()
+            if not name:
+                continue
+            is_shared = int(bool(force_shared if force_shared is not None else pl.get("is_shared", 0)))
+            play_count = int(pl.get("play_count") or 0)
+
+            existing = c.execute(
+                "SELECT id FROM saved_playlists_info WHERE name = ? AND owner_id = ?",
+                (name, uid),
+            ).fetchone()
+
+            if existing and mode == "skip":
+                skipped_count += 1
+                continue
+
+            if existing:
+                pid = existing[0]
+                c.execute("DELETE FROM saved_playlists_content WHERE playlist_id = ?", (pid,))
+                c.execute(
+                    "UPDATE saved_playlists_info SET is_shared = ?, play_count = MAX(COALESCE(play_count, 0), ?) WHERE id = ?",
+                    (is_shared, play_count, pid),
+                )
+            else:
+                c.execute(
+                    "INSERT INTO saved_playlists_info (name, play_count, owner_id, is_shared) VALUES (?, ?, ?, ?)",
+                    (name, play_count, uid, is_shared),
+                )
+                pid = c.lastrowid
+
+            pos = 1
+            for item in pl.get("tracks", []):
+                rel = (item.get("rel_path") or "").replace("\\", "/").lstrip("/").casefold()
+                h = item.get("hash") or ""
+                tid = by_rel.get(rel) or (by_hash.get(h) if h else None)
+                if tid is not None:
+                    c.execute(
+                        "INSERT INTO saved_playlists_content (playlist_id, track_id, position) VALUES (?, ?, ?)",
+                        (pid, tid, pos),
+                    )
+                    pos += 1
+                    matched_tracks += 1
+                else:
+                    missing_tracks += 1
+                    if len(missing_samples) < 10:
+                        missing_samples.append(item.get("rel_path") or item.get("title") or "?")
+
+            imported_count += 1
+
+        conn.commit()
+        bump_playlist_library_version()
+        return {
+            "status": "success",
+            "playlists_imported": imported_count,
+            "playlists_skipped": skipped_count,
+            "tracks_matched": matched_tracks,
+            "tracks_missing": missing_tracks,
+            "missing_samples": missing_samples,
+        }
+    finally:
+        conn.close()
+
+
 
 @app.delete("/playlist/remove/{track_id}")
 def remove_from_playlist(track_id: int):
