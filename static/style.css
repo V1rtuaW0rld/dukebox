@@ -2312,11 +2312,25 @@ body::before {
         position: static !important;
         transform: none !important;
         justify-self: end;
-        gap: 5px !important;
+        gap: 4px !important;
+    }
+
+    .playlist-actions-container .playlist-actions button {
+        padding: 0 !important;
+        margin: 0 !important;
+        min-width: 0 !important;
     }
 
     .playlist-actions-container .playlist-actions button img {
-        width: 18px;
+        width: 21px !important;
+        height: 21px !important;
+        object-fit: contain;
+    }
+
+    #clearPlaylistBtn {
+        font-size: 20px !important;
+        line-height: 1 !important;
+        margin-left: 0 !important;
     }
 }
 
