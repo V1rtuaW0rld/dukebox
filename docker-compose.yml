@@ -1,0 +1,18 @@
+services:
+  jukebox:
+    build: .
+    container_name: dukebox-docker
+    restart: unless-stopped
+    ports:
+      - "8069:8000"
+    environment:
+      - MUSIC_FOLDER=/music
+      - DB_PATH=/data/jukebox.db
+      - DATA_DIR=/data
+      # Optionnel pour le tagger MusicBrainz / AcoustID :
+      # - MUSICBRAINZ_EMAIL=email@example.com
+      # - ACOUSTID_API_KEY=your_api_key
+    volumes:
+      # Adapte le chemin gauche a ton dossier musique (ex: /volume1/music sur Synology)
+      - /mnt/nas/music/:/music:ro
+      - ./data:/data

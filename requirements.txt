@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+mutagen
+pillow
+tqdm
+requests
+musicbrainzngs
+python-dotenv

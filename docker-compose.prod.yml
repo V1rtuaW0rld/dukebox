@@ -1,0 +1,19 @@
+services:
+  dukebox:
+    # Remplace par ton identifiant Docker Hub si différent
+    image: virtuaworld/dukebox:latest
+    container_name: dukebox-docker
+    restart: unless-stopped
+    ports:
+      - "8069:8000"
+    environment:
+      - MUSIC_FOLDER=/music
+      - DB_PATH=/data/jukebox.db
+      - DATA_DIR=/data
+      # Optionnel pour le tagger MusicBrainz / AcoustID :
+      # - MUSICBRAINZ_EMAIL=email@example.com
+      # - ACOUSTID_API_KEY=your_api_key
+    volumes:
+      # Chemin Synology NAS (ou /mnt/nas/music/ sur Debian)
+      - /volume1/music:/music:ro
+      - ./data:/data

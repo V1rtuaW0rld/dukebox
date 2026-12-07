@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jukebox</title>
+    <link rel="icon" type="image/png" href="/static/jukebox.png">
+    <link rel="stylesheet" href="/static/style.css?v=20261207b">
+</head>
+
+<body>
+    <!-- HEADER -->
+    <div class="header-wrapper">
+        <header class="jukebox-header">
+            <div class="now-playing-bar" style="display: flex; align-items: center; width: 100%; padding: 0 10px;">
+                <div class="now-playing-cover" style="flex-shrink: 0;">
+                    <img id="current-cover" src="/static/default_cover.png" alt="Pochette" onclick="openCoverLightbox()" title="Agrandir la pochette" style="cursor: pointer;">
+                </div>
+
+                <div id="currentTrackInfo"
+                    style="flex-grow: 1; margin-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    <span id="trackTitle" style="font-weight: bold;">---</span>
+                    <span class="separator">—</span>
+                    <span id="trackArtist" class="interactive-link" onclick="openCurrentArtist()"
+                        title="Voir l'artiste">---</span>
+                    <span class="separator">—</span>
+                    <span id="trackAlbum" class="interactive-link" onclick="openCurrentAlbum()" title="Voir l'album"
+                        style="color: #b3b3b3;">---</span>
+                </div>
+
+                <button id="settings-btn" class="admin-gear" onclick="openSettings()" title="Paramètres"
+                    style="display: none; margin-left: auto; flex-shrink: 0; background:none; border:none; font-size:1.5rem; cursor:pointer;">⚙️</button>
+            </div>
+
+            <div class="header-left">
+                <div class="header-search-block">
+                    <div class="search-container">
+                        <input type="text" id="searchInput" placeholder="Rechercher artist..." oninput="doSearch()">
+                        <span id="clearSearch" class="clear-btn" onclick="clearSearchInput()"
+                            title="Vider la recherche">&times;</span>
+                        <div class="search-icons-group">
+                            <img src="/static/icons/title.png" class="nav-mode-btn" data-mode="title"
+                                onclick="switchMode('title')" title="Titre">
+                            <img src="/static/icons/artist.png" class="nav-mode-btn active" data-mode="artist"
+                                onclick="switchMode('artist')" title="Artiste">
+                            <img src="/static/icons/album.png" class="nav-mode-btn" data-mode="album"
+                                onclick="switchMode('album')" title="Album">
+                            <img src="/static/icons/file.png" class="nav-mode-btn" id="folderIconBtn" data-mode="folder"
+                                onclick="switchMode('folder')" title="Explorateur de fichiers">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="header-controls">
+                <div class="player-controls">
+                    <button id="prevBtn" title="Précédent"></button>
+                    <button onclick="seek(-10)" id="rewindBtn" title="Reculer 10s"></button>
+                    <button onclick="togglePause()" id="pauseBtn" title="Lecture/Pause"></button>
+                    <button onclick="seek(10)" id="forwardBtn" title="Avancer 10s"></button>
+                    <button id="nextBtn" title="Suivant"></button>
+                </div>
+            </div>
+
+            <div class="header-playlist">
+                <button id="showLibraryHeaderBtn" class="header-btn-pill" onclick="showLibrary()"
+                    title="Mes Bibliothèques">
+                    <img src="/static/icons/playlists.png" alt="Bibliothèques" class="btn-icon-large">
+                </button>
+                <button id="openPlaylistBtn" class="header-btn-pill" onclick="togglePlaylist()"
+                    title="Voir la liste actuelle">
+                    <img src="/static/icons/playlist.png" alt="Playlist" class="btn-icon-std">
+                </button>
+            </div>
+
+            <div class="header-progress">
+                <div class="progress-zone">
+                    <span id="currentTime">0:00</span>
+                    <input type="range" id="progressSlider" value="0" min="0" max="100">
+                    <span id="totalTime">0:00</span>
+                </div>
+            </div>
+
+            <div class="header-right">
+                <audio id="remote-audio-relay" style="display:none;"></audio>
+                <span id="headerSpeakerBtn" onclick="toggleMute()" style="cursor:pointer; font-size:1.5rem;"
+                    title="Mute / Démute">🔊</span>
+                <input type="range" id="volumeSlider" min="0" max="100" value="70" oninput="changeVolume(this.value)">
+            </div>
+        </header>
+    </div>
+
+    <div id="deviceModal" class="modal">
+        <div class="modal-content">
+            <h3>Choisir la sortie audio</h3>
+            <div id="deviceList"></div>
+            <button onclick="closeDeviceModal()" class="close-modal-btn">Fermer</button>
+        </div>
+    </div>
+
+
+    <!-- VOLET PLAYLIST-->
+
+    <div id="playlistPanel" class="playlist-panel">
+        <div class="playlist-header"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 10px 15px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <h2 id="current-playlist-name" style="margin: 0; font-size: 1.2rem;">Playlist</h2>
+                <button id="newPlaylistBtn" onclick="createNewPlaylist(event)" title="Nouvelle Playlist"
+                    class="icon-only-btn">
+                    <img src="/static/icons/createplaylist.png" alt="Créer Playlist">
+                </button>
+                <button id="saveMixBtn" onclick="saveTemporaryMix(event)" title="Sauvegarder ce mix en nouvelle playlist"
+                    class="icon-only-btn" style="display: none;">
+                    <img src="/static/icons/save.png" alt="Sauvegarder le mix">
+                </button>
+            </div>
+            <button id="hidePlaylistBtn" class="reduce-playlist-btn" onclick="togglePlaylist()"
+                title="Réduire le volet">
+                <span class="chevron-symbol">></span>
+            </button>
+        </div>
+        <div class="playlist-scroll-zone">
+            <ul id="playlistItems"></ul>
+        </div>
+        <div class="playlist-actions-container"
+            style="display: flex; flex-direction: column; padding: 15px 10px; gap: 15px; border-top: 1px solid #333; background: #000;">
+            <!-- 1. Progress Bar -->
+            <div class="progress-zone"
+                style="width: 100%; max-width: none; justify-content: space-between; padding: 0;">
+                <span id="plCurrentTime" style="font-size: 0.7rem; min-width: 30px;">0:00</span>
+                <input type="range" id="plProgressSlider" value="0" min="0" max="100"
+                    style="flex-grow: 1; margin: 0 8px; height: 3px;">
+                <span id="plTotalTime" style="font-size: 0.7rem; min-width: 30px;">0:00</span>
+            </div>
+
+            <!-- 2. Controls Row -->
+            <div style="display: flex; justify-content: center; align-items: center; position: relative;">
+
+                <!-- Volume Controls (Left) -->
+                <div class="volume-controls"
+                    style="display: flex; align-items: center; position: absolute; left: 0; top: 50%; transform: translateY(-50%); gap: 8px;">
+                    <span id="plSpeakerBtn" onclick="toggleMute()" style="cursor:pointer; font-size:1.5rem;"
+                        title="Couper/Activer le son">🔊</span>
+                    <input type="range" id="plVolumeSlider" min="0" max="100" value="70" style="height: 3px;"
+                        oninput="changeVolume(this.value)" onmousedown="isDraggingVolume=true"
+                        onmouseup="isDraggingVolume=false" ontouchstart="isDraggingVolume=true"
+                        ontouchend="isDraggingVolume=false">
+                </div>
+
+                <!-- Playback Buttons -->
+                <div class="player-controls" style="gap: 5px;">
+                    <button id="plPrevBtn" title="Précédent" style="transform: scale(0.9);"></button>
+                    <button onclick="seek(-10)" id="plRewindBtn" title="Reculer 10s"
+                        style="transform: scale(0.9);"></button>
+                    <button onclick="togglePause()" id="plPauseBtn" title="Lecture/Pause"
+                        style="transform: scale(0.9); margin: 0 5px;"></button>
+                    <button onclick="seek(10)" id="plForwardBtn" title="Avancer 10s"
+                        style="transform: scale(0.9);"></button>
+                    <button id="plNextBtn" title="Suivant" style="transform: scale(0.9);"></button>
+                </div>
+
+                <!-- Playlist Actions (Repeat, Shuffle & Trash) -->
+                <div class="playlist-actions"
+                    style="padding: 0; gap: 8px; position: absolute; right: 0; top: 50%; transform: translateY(-50%); display:flex; align-items:center;">
+
+                    <button id="repeatPlaylistBtn" class="icon-only-btn inactive" title="Répétition : Désactivée"><img
+                            src="/static/icons/repeatall.png" alt="Repeat"></button>
+                    <button id="shufflePlaylistBtn" class="icon-only-btn" title="Lecture aléatoire"><img
+                            src="/static/icons/shuffle.png" alt="Shuffle"></button>
+                    <button id="clearPlaylistBtn" title="Vider la playlist">🗑️</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <main id="songList">
+        <div style="padding: 20px; text-align: center;">Chargement de la bibliothèque...</div>
+    </main>
+    <!--
+        <footer>
+        <button class="stop-btn" onclick="stopMusic()">ARRÊTER TOUT</button>
+        </footer>
+    -->
+
+
+    <!-- MODAL INFO -->
+
+    <div id="infoModal" class="info-modal" style="display: none;">
+        <div class="info-modal-content">
+            <div class="close-info-container">
+                <span class="close-info" onclick="closeInfoModal()">&times;</span>
+            </div>
+            <h3 style="margin-top:0; color:#1db954;">Analyse de l'album</h3>
+            <div id="infoContent">
+                <p id="infoPath" style="font-size: 0.7em; color: #666; margin-bottom:10px;"></p>
+                <div id="infoStatus">
+                    <div class="loader"></div>
+                    <p style="text-align:center;">Identification acoustique...</p>
+                </div>
+                <div id="infoDetails" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL TAG -->
+    <div id="tagModal" class="info-modal" style="display: none;">
+        <div class="info-modal-content" style="max-width: 1100px; width: 98%; max-height: 85vh; overflow-y: auto;">
+            <div class="close-info-container">
+                <span class="close-info"
+                    onclick="document.getElementById('tagModal').style.display='none'">&times;</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="margin:0; color:#1db954;">Moteur de Taggage</h3>
+                <div style="display: flex; gap: 10px; margin-right: 45px;">
+                    <!-- Zone Discogs -->
+                    <div
+                        style="display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,0.05); padding: 5px 15px; border-radius: 25px; border: 1px solid #333;">
+                        <span style="font-size: 0.8em; opacity: 0.5;">Discogs</span>
+                        <input type="text" id="discogsIdInput" placeholder="ID (ex: 12345)"
+                            style="background: transparent; border: none; color: white; outline: none; width: 110px; font-size: 0.9em;">
+                    </div>
+                    <!-- Zone MBID -->
+                    <div
+                        style="display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,0.05); padding: 5px 15px; border-radius: 25px; border: 1px solid #333;">
+                        <span style="font-size: 0.8em; opacity: 0.5;">MBID</span>
+                        <input type="text" id="mbidInput" placeholder="Release or Group UUID"
+                            style="background: transparent; border: none; color: white; outline: none; width: 300px; font-size: 0.9em;">
+                    </div>
+                    <button id="tagSearchBtn" class="btn-action-green"
+                        style="padding: 3px 12px; font-size: 0.8em; border-radius: 15px;">🔍 Recherche</button>
+                    <button id="tagPathBtn" class="btn-action-green" title="Utiliser le chemin (Dossier/Album)"
+                        style="padding: 3px 12px; font-size: 1.1em; border-radius: 15px; background: #333; border: 1px solid #444;">📂</button>
+                </div>
+            </div>
+            <div id="tagStatus" style="padding: 20px; text-align: center;">
+                <div class="loader"></div>
+                <p>Récupération des suggestions...</p>
+            </div>
+            <div id="tagDetails" style="display: none;">
+                <table class="tag-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                    <thead>
+                        <tr
+                            style="border-bottom: 2px solid #333; color: #888; text-transform: uppercase; font-size: 0.8em;">
+                            <th style="width: 60px; text-align: center; padding: 10px;">Match</th>
+                            <th style="text-align: left; padding: 10px;">Fichiers Réels (BDD)</th>
+                            <th style="text-align: left; padding: 10px;">Suggestions (Web / Path)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tagTableBody"></tbody>
+                </table>
+                <div
+                    style="margin-top: 15px; margin-bottom: 10px; display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                    <input type="checkbox" id="renameFilesCheckbox" style="transform: scale(1.2); cursor: pointer;">
+                    <label for="renameFilesCheckbox" style="color: #ccc; cursor: pointer; font-size: 0.9em;">Renommer
+                        les fichiers sources (ex: 01 - Titre.mp3)</label>
+                </div>
+                <div style="margin-top: 20px; display: flex; justify-content: flex-end; gap: 15px;">
+                    <button onclick="document.getElementById('tagModal').style.display='none'" class="btn-action-red"
+                        style="padding: 10px 20px; border-radius: 20px;">Annuler</button>
+                    <button id="applyTagsBtn" class="btn-action-green"
+                        style="padding: 10px 20px; border-radius: 20px;">Appliquer les Tags</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+
+
+    <!-- MODAL SETTINGS -->
+
+    <div id="settingsModal"
+        style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); backdrop-filter: blur(15px); z-index: 10000; align-items: center; justify-content: center; font-family: sans-serif;">
+
+        <button onclick="closeSettings()" class="close-settings-btn">✕</button>
+
+        <!-- Conteneur pour aligner les deux cartes -->
+        <div class="settings-cards-container">
+
+            <!-- CARTE 0 : CONFIGURATION (NOUVEAU) -->
+            <div class="settings-card" style="width: 320px;">
+                <div class="settingsCard-content" style="padding: 2rem;">
+                    <h2
+                        style="font-size: 10px; letter-spacing: 0.5em; color: rgba(255,255,255,1); text-transform: uppercase; margin-bottom: 1.5rem; text-align: center;">
+                        Configuration</h2>
+
+                    <form id="settingsForm" onsubmit="saveSettings(event)"
+                        style="display: flex; flex-direction: column; gap: 1rem;">
+
+                        <!-- MUSIC FOLDER -->
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label
+                                style="font-size: 10px; color: #aaa; letter-spacing: 0.1em; text-transform: uppercase;">Music
+                                Folder Path</label>
+                            <div style="display: flex; gap: 8px;">
+                                <input type="text" id="conf_music_folder" required placeholder="\\192.168.0.3\music"
+                                    style="flex-grow: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 10px; border-radius: 8px; font-size: 0.9em; outline: none;">
+                                <button type="button" onclick="openFolderPicker('conf_music_folder')"
+                                    style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 0 12px; border-radius: 8px; cursor: pointer; font-size: 1.2em;">📂</button>
+                            </div>
+                        </div>
+
+                        <!-- DATABASE PATH -->
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label
+                                style="font-size: 10px; color: #aaa; letter-spacing: 0.1em; text-transform: uppercase;">Database
+                                Path (Partagée / Locale)</label>
+                            <div style="display: flex; gap: 8px;">
+                                <input type="text" id="conf_db_path" placeholder="Vide = local (ou //192.168.0.3/music/jukebox.db)"
+                                    style="flex-grow: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 10px; border-radius: 8px; font-size: 0.9em; outline: none;">
+                                <button type="button" onclick="openFolderPicker('conf_db_path')"
+                                    style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 0 12px; border-radius: 8px; cursor: pointer; font-size: 1.2em;">📂</button>
+                            </div>
+                        </div>
+
+                        <!-- MB EMAIL -->
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label
+                                style="font-size: 10px; color: #aaa; letter-spacing: 0.1em; text-transform: uppercase;">MusicBrainz
+                                Email</label>
+                            <input type="email" id="conf_mb_email" required placeholder="email@example.com"
+                                style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 10px; border-radius: 8px; font-size: 0.9em; outline: none;">
+                        </div>
+
+                        <!-- ACOUSTID KEY -->
+                        <div style="display: flex; flex-direction: column; gap: 5px;">
+                            <label
+                                style="font-size: 10px; color: #aaa; letter-spacing: 0.1em; text-transform: uppercase;">AcoustID
+                                API Key</label>
+                            <input type="text" id="conf_acoustid_key" required placeholder="API Key"
+                                style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: white; padding: 10px; border-radius: 8px; font-size: 0.9em; outline: none;">
+                        </div>
+
+                        <button type="submit"
+                            style="margin-top: 1rem; width: 100%; padding: 1rem; border-radius: 1.2rem; border: 1px solid rgba(255,255,255,0.15); background: #1db954; cursor: pointer; color: white; font-size: 10px; font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase;">
+                            Save Settings
+                        </button>
+                    </form>
+                    <div id="settingsMsg"
+                        style="margin-top:10px; text-align:center; font-size:0.8em; min-height:1em; color:#1db954;">
+                    </div>
+                    <button id="openAdminUsersBtn" type="button" onclick="openAdminUsersModal()"
+                        style="display: none; margin-top: 8px; width: 100%; padding: 0.75rem; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); cursor: pointer; color: #fff; font-size: 11px; font-weight: bold; letter-spacing: 0.1em; text-transform: uppercase;">
+                        👥 Gérer les utilisateurs
+                    </button>
+                    <div id="settingsAccountInfo" style="margin-top: 12px; text-align: center; font-size: 0.82em; color: #aaa;"></div>
+                    <button id="settingsLogoutBtn" type="button" onclick="closeSettings(); logoutUser();"
+                        style="margin-top: 8px; width: 100%; padding: 0.7rem; border-radius: 1rem; border: 1px solid rgba(255,85,85,0.45); background: rgba(255,85,85,0.12); cursor: pointer; color: #ff7777; font-size: 11px; font-weight: bold; letter-spacing: 0.1em; text-transform: uppercase;">
+                        Se déconnecter
+                    </button>
+                </div>
+            </div>
+
+            <!-- CARTE 1 : FULL REINDEX -->
+            <div class="settings-card">
+
+                <!-- Image décorative en fond -->
+                <div id="settingsCard-bg"></div>
+
+                <!-- Contenu dynamique au-dessus -->
+                <div class="settingsCard-content">
+                    <h2
+                        style="font-size: 10px; letter-spacing: 0.5em; color: rgba(255,255,255,1); text-transform: uppercase; margin-bottom: 2.5rem; text-align: center;">
+                        Deep System Scan</h2>
+
+                    <div style="position: relative; margin-bottom: 1.5rem; display: flex; justify-content: center;">
+                        <svg width="180" height="180" viewBox="0 0 180 180"
+                            style="transform: rotate(-90deg); overflow: visible !important;">
+                            <circle cx="90" cy="90" r="82" stroke="rgba(255,255,255,0.05)" stroke-width="4"
+                                fill="transparent" />
+                            <circle id="scan-circle" cx="90" cy="90" r="82" fill="transparent" stroke-dasharray="515.2"
+                                stroke-dashoffset="515.2" />
+                        </svg>
+                        <div
+                            style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                            <span style="font-size: 2.5rem; font-weight: 100; color: white; letter-spacing: -2px;"><span
+                                    id="scan-percent">0</span><span
+                                    style="font-size: 1rem; color: #ffffff; margin-left: 2px;">%</span></span>
+                            <span id="scan-eta"
+                                style="font-size: 0.75rem; font-family: monospace; color: #ffffff; opacity: 0.8; margin-top: 5px;">00:00</span>
+                        </div>
+                    </div>
+
+                    <div id="scan-count"
+                        style="font-size: 11px; font-family: monospace; color: rgba(255,255,255,1); letter-spacing: 0.1em; margin-bottom: 3rem; text-align: center;">
+                        0 / 0</div>
+                    <button id="btn-reindex" onclick="startFullReindex()"
+                        style="width: 100%; padding: 1rem; border-radius: 1.2rem; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.03); cursor: pointer; color: white; font-size: 10px; font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase;">
+                        Full Reindex
+                    </button>
+                </div>
+            </div>
+
+            <!-- CARTE 2 : FAST REINDEX (NOUVEAU) -->
+            <div class="settings-card">
+
+                <!-- Image décorative en fond spécifique pour le mode Fast -->
+                <div id="fastSettingsCard-bg"></div>
+
+                <!-- Contenu dynamique au-dessus -->
+                <div class="settingsCard-content">
+                    <h2
+                        style="font-size: 10px; letter-spacing: 0.5em; color: rgba(255,255,255,1); text-transform: uppercase; margin-bottom: 2.5rem; text-align: center;">
+                        Light System Scan</h2>
+
+                    <div style="position: relative; margin-bottom: 1.5rem; display: flex; justify-content: center;">
+                        <svg id="fast-scan-svg" width="180" height="180" viewBox="0 0 180 180"
+                            style="transform: rotate(-90deg); overflow: visible !important;">
+                            <circle cx="90" cy="90" r="82" stroke="rgba(255,255,255,0.05)" stroke-width="4"
+                                fill="transparent" />
+                            <circle id="fast-scan-circle" cx="90" cy="90" r="82" fill="transparent"
+                                stroke-dasharray="515.2" stroke-dashoffset="515.2" />
+                        </svg>
+                        <div id="fast-scan-info-container"
+                            style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                            <span style="font-size: 2.5rem; font-weight: 100; color: white; letter-spacing: -2px;"><span
+                                    id="fast-scan-percent">0</span><span
+                                    style="font-size: 1rem; color: #ffffff; margin-left: 2px;">%</span></span>
+                            <span id="fast-scan-eta"
+                                style="font-size: 0.75rem; font-family: monospace; color: #ffffff; opacity: 0.8; margin-top: 5px;">00:00</span>
+                        </div>
+                    </div>
+
+                    <div id="fast-scan-count"
+                        style="font-size: 11px; font-family: monospace; color: rgba(255,255,255,1); letter-spacing: 0.1em; margin-bottom: 3rem; text-align: center;">
+                        Ready to Update</div>
+
+                    <button id="btn-fast-reindex" onclick="startFastReindex()"
+                        style="width: 100%; padding: 1rem; border-radius: 1.2rem; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.03); cursor: pointer; color: white; font-size: 10px; font-weight: bold; letter-spacing: 0.2em; text-transform: uppercase;">
+                        Fast Update
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+
+    <!-- MODAL CONFIRMATION VIDER PLAYLIST -->
+    <div id="confirmClearModal" class="confirm-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="confirmClearTitle">
+        <div class="confirm-modal-content">
+            <h3 id="confirmClearTitle">🗑️ Vider la playlist ?</h3>
+            <p id="confirmClearMessage">Êtes-vous sûr de vouloir vider toute la playlist ? Cette action est irréversible.</p>
+            <div class="confirm-modal-actions">
+                <button type="button" id="cancelClearPlaylistBtn" class="confirm-btn-cancel">Annuler</button>
+                <button type="button" id="confirmClearPlaylistBtn" class="confirm-btn-danger">Oui, vider</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL POCHETTE PLEIN ÉCRAN -->
+    <div id="coverLightboxModal" onclick="closeCoverLightbox()"
+        style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); backdrop-filter: blur(8px); z-index: 15000; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out;">
+        <div onclick="event.stopPropagation()"
+            style="position: relative; display: flex; flex-direction: column; align-items: center; max-width: 92vw; max-height: 92vh;">
+            <button type="button" onclick="closeCoverLightbox()" aria-label="Fermer"
+                style="position: absolute; top: -14px; right: -14px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); background: rgba(20,20,20,0.9); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">×</button>
+            <img id="coverLightboxImg" src="" alt="Pochette agrandie"
+                style="max-width: min(92vw, 80vh); max-height: 82vh; width: auto; height: auto; object-fit: contain; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.75);">
+            <div id="coverLightboxCaption"
+                style="margin-top: 12px; color: #ddd; font-size: 0.95rem; text-align: center; max-width: 90vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+        </div>
+    </div>
+
+    <script src="/static/auth.js?v=20261206c"></script>
+    <script src="/static/app.js?v=20261206a"></script>
+    <script src="/static/settings.js?v=20261127b"></script>
+
+    <!-- AUTH / LOGIN / FIRST SETUP MODAL -->
+    <div id="authModal"
+        style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.94); backdrop-filter: blur(12px); z-index: 20000; align-items: center; justify-content: center; font-family: sans-serif;">
+        <div style="background: #181818; width: 380px; max-width: 92vw; border-radius: 14px; border: 1px solid #333; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.7);">
+            <div style="text-align: center; margin-bottom: 18px;">
+                <img src="/static/jukebox.png" alt="Jukebox" style="width: 48px; height: 48px; margin-bottom: 8px;">
+                <h2 id="authModalTitle" style="margin: 0; color: #fff; font-size: 1.25rem;">Connexion Jukebox</h2>
+                <p id="authModalSubtitle" style="margin: 6px 0 0 0; color: #aaa; font-size: 0.85rem;"></p>
+            </div>
+            <form onsubmit="handleAuthSubmit(event)" style="display: flex; flex-direction: column; gap: 12px;">
+                <div id="authServerGroup" style="display: none; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Serveur (URL / IP)</label>
+                    <input type="text" id="authServerUrl" placeholder="http://192.168.0.8:8069" onchange="handleServerUrlChange()"
+                        style="background: #111; border: 1px solid #333; color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; outline: none;">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Identifiant</label>
+                    <input type="text" id="authUsername" required autocomplete="username" placeholder="Nom d'utilisateur"
+                        style="background: #111; border: 1px solid #333; color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; outline: none;">
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Mot de passe</label>
+                    <input type="password" id="authPassword" required autocomplete="current-password" placeholder="Mot de passe"
+                        style="background: #111; border: 1px solid #333; color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; outline: none;">
+                </div>
+                <div id="authConfirmGroup" style="display: none; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Confirmer le mot de passe</label>
+                    <input type="password" id="authPasswordConfirm" autocomplete="new-password" placeholder="Confirmer"
+                        style="background: #111; border: 1px solid #333; color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; outline: none;">
+                </div>
+                <div id="authErrorMsg" style="color: #ff5555; font-size: 0.85rem; min-height: 1.1em; text-align: center;"></div>
+                <button id="authSubmitBtn" type="submit"
+                    style="background: #1db954; color: #000; border: none; padding: 12px; border-radius: 8px; font-weight: bold; font-size: 0.95rem; cursor: pointer;">
+                    Se connecter
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ADMIN USERS MODAL -->
+    <div id="adminUsersModal"
+        style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); backdrop-filter: blur(8px); z-index: 15000; align-items: center; justify-content: center; font-family: sans-serif;">
+        <div style="background: #181818; width: 560px; max-width: 94vw; max-height: 85vh; border-radius: 14px; border: 1px solid #333; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,0.7);">
+            <div style="padding: 16px 20px; border-bottom: 1px solid #2c2c2c; display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0; color: #fff; font-size: 1.05rem;">👥 Gestion des utilisateurs</h3>
+                <button type="button" onclick="closeAdminUsersModal()" style="background: none; border: none; color: #aaa; font-size: 1.3rem; cursor: pointer;">✕</button>
+            </div>
+            <div style="padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;">
+                <form onsubmit="adminCreateUser(event)" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #111; padding: 12px; border-radius: 10px; border: 1px solid #2c2c2c;">
+                    <input type="text" id="newUserName" required placeholder="Identifiant" style="flex: 1 1 130px; background: #1c1c1c; border: 1px solid #333; color: #fff; padding: 8px 10px; border-radius: 6px; outline: none;">
+                    <input type="password" id="newUserPass" required placeholder="Mot de passe" style="flex: 1 1 130px; background: #1c1c1c; border: 1px solid #333; color: #fff; padding: 8px 10px; border-radius: 6px; outline: none;">
+                    <select id="newUserRole" style="background: #1c1c1c; border: 1px solid #333; color: #fff; padding: 8px 10px; border-radius: 6px; outline: none;">
+                        <option value="user">user</option>
+                        <option value="admin">admin</option>
+                    </select>
+                    <button type="submit" style="background: #1db954; color: #000; border: none; padding: 8px 14px; border-radius: 6px; font-weight: bold; cursor: pointer;">+ Ajouter</button>
+                </form>
+                <div id="adminUsersMsg" style="font-size: 0.85rem; min-height: 1em;"></div>
+                <div id="adminUsersList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                <button type="button" onclick="closeAdminUsersModal(); closeSettings(); logoutUser();"
+                    style="margin-top: 4px; width: 100%; padding: 10px; border-radius: 8px; border: 1px solid rgba(255,85,85,0.45); background: rgba(255,85,85,0.12); cursor: pointer; color: #ff7777; font-weight: bold; font-size: 0.85rem;">
+                    Se déconnecter
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FOLDER PICKER MODAL -->
+    <div id="folderPickerModal"
+        style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 11000; align-items: center; justify-content: center; backdrop-filter: blur(5px);">
+        <div
+            style="background: #1a1a1a; width: 600px; height: 500px; border-radius: 12px; display: flex; flex-direction: column; border: 1px solid #333; box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: sans-serif;">
+
+            <!-- HEADER -->
+            <div
+                style="padding: 15px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; background: #222; border-radius: 12px 12px 0 0;">
+                <span
+                    style="font-weight: bold; color: #fff; font-size: 0.9em; letter-spacing: 0.1em; text-transform: uppercase;">Sélecteur
+                    de dossier</span>
+                <button onclick="closeFolderPicker()"
+                    style="background: none; border: none; color: #888; font-size: 20px; cursor: pointer;">✕</button>
+            </div>
+
+            <!-- CURRENT PATH -->
+            <div
+                style="padding: 12px 15px; background: #111; color: #ddd; font-family: monospace; font-size: 0.9em; border-bottom: 1px solid #333; display: flex; align-items: center; gap: 8px;">
+                <span style="color: #666;">📂</span>
+                <input type="text" id="fpPathInput" placeholder="Ex: M:\ ou \\192.168.0.3\music"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault(); fpNavigateInput();}"
+                    style="flex-grow: 1; background: #1a1a1a; border: 1px solid #333; color: #eee; padding: 6px 10px; border-radius: 6px; font-family: monospace; font-size: 0.9em; outline: none;">
+                <button type="button" onclick="fpNavigateInput()"
+                    style="padding: 6px 12px; border-radius: 6px; border: 1px solid #444; background: #333; color: #fff; cursor: pointer; font-size: 0.85em;">Ouvrir</button>
+            </div>
+
+            <!-- LIST -->
+            <div id="fpFolderList"
+                style="flex-grow: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 2px;">
+                <!-- Folders will be injected here -->
+            </div>
+
+            <!-- FOOTER -->
+            <div
+                style="padding: 15px; border-top: 1px solid #333; display: flex; justify-content: space-between; align-items: center; background: #222; border-radius: 0 0 12px 12px;">
+                <button onclick="fpGoUp()" id="btnFpUp"
+                    style="padding: 8px 12px; border-radius: 6px; border: 1px solid #444; background: #333; color: #ccc; cursor: pointer; font-size: 0.85em;">⬆
+                    Dossier parent</button>
+                <div style="display: flex; gap: 10px;">
+                    <button onclick="closeFolderPicker()"
+                        style="padding: 8px 16px; border-radius: 6px; border: 1px solid #444; background: transparent; color: #aaa; cursor: pointer; font-size: 0.85em;">Annuler</button>
+                    <button onclick="selectCurrentFolder()"
+                        style="padding: 8px 16px; border-radius: 6px; border: none; background: #1DB954; color: white; font-weight: bold; cursor: pointer; font-size: 0.85em;">Valider
+                        ce dossier</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

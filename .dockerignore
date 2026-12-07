@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.db-wal
+*.db-shm
+.env
+.git
+.venv
+data/
+music/
+dist/
+build/
+APKsec/
